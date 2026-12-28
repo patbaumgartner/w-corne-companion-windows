@@ -3,37 +3,30 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use tauri::Manager;
-
 #[tauri::command]
 fn ping() -> String {
     "pong".to_string()
 }
 
 pub fn run() {
-    let _ = tauri::Builder::default()
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacOsLauncher::Aumid,
-            None,
-        ))
-        .plugin(tauri_plugin_store::Builder::new("settings.json".into()).build())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
+    tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             ping,
             get_os_keyboard_layout,
             set_opacity,
-            set_click_through
+            set_click_through,
+            start_keyboard_hook
         ])
         .setup(|app| {
-            // Apply the persisted overlay config on startup (best-effort).
-            let _ = app.get_webview_window("main").map(|w| {
-                let _ = w.set_always_on_top(true);
-            });
+            use tauri::Manager;
+            // Overlay behaviour: always on top (also set via tauri.conf.json)
+            let _ = app
+                .get_webview_window("main")
+                .map(|w| w.set_always_on_top(true));
             Ok(())
         })
-        .run(tauri::generate_context!());
+        .run(tauri::generate_context!)
+        .expect("error while running tauri application");
 }
 
 // ─── OS Keyboard Layout Detection (Windows API) ─────────────────────────────
@@ -134,6 +127,7 @@ mod keyboard_hook {
         }
     }
 
+    // windows-sys hook proc signature: (i32, WPARAM=usize, LPARAM=isize) -> LRESULT=isize
     unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: usize, lparam: isize) -> isize {
         if code >= 0 {
             let kbd = &*(lparam as *const KBDLLHOOKSTRUCT);
@@ -145,7 +139,7 @@ mod keyboard_hook {
                 );
             }
         }
-        CallNextHookEx(0, code, wparam, lparam)
+        CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
     }
 
     /// Install the low-level keyboard hook. Call once at startup.
@@ -153,8 +147,8 @@ mod keyboard_hook {
     pub fn start_keyboard_hook(app: tauri::AppHandle) -> Result<(), String> {
         APP.set(app).map_err(|_| "keyboard hook already started".to_string())?;
         unsafe {
-            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), 0, 0);
-            if hook == 0 {
+            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), std::ptr::null_mut(), 0);
+            if hook == std::ptr::null_mut() {
                 return Err("SetWindowsHookExW failed".to_string());
             }
         }
@@ -173,7 +167,8 @@ pub fn start_keyboard_hook() -> Result<(), String> {
 
 // ─── Overlay window controls ─────────────────────────────────────────────────
 
-/// Set window opacity (0.0 - 1.0). On Windows this uses the layered-window API.
+/// Set window opacity (0.0 - 1.0). On Windows this uses the layered-window API;
+/// transparent Tauri windows are already WS_EX_LAYERED, so alpha just applies.
 #[cfg(windows)]
 #[tauri::command]
 pub fn set_opacity(window: tauri::WebviewWindow, opacity: f64) -> Result<(), String> {
@@ -184,7 +179,9 @@ pub fn set_opacity(window: tauri::WebviewWindow, opacity: f64) -> Result<(), Str
     let opacity = opacity.clamp(0.0, 1.0);
     let alpha = (opacity * 255.0).round() as u8;
 
-    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+    // Tauri returns the `windows` crate's HWND newtype; its field is the raw
+    // pointer that windows-sys expects (both are *mut c_void).
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?.0;
     unsafe { SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA) };
     Ok(())
 }
@@ -195,29 +192,11 @@ pub fn set_opacity(_window: tauri::WebviewWindow, _opacity: f64) -> Result<(), S
     Err("Opacity control is only available on Windows".to_string())
 }
 
-/// Toggle click-through mode (WS_EX_TRANSPARENT) so the overlay ignores mouse input.
-#[cfg(windows)]
+/// Toggle click-through so the overlay ignores mouse input.
+/// Cross-platform Tauri API (WS_EX_TRANSPARENT on Windows under the hood).
 #[tauri::command]
 pub fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TRANSPARENT,
-    };
-
-    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
-    unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let new_style = if enabled {
-            style | WS_EX_TRANSPARENT
-        } else {
-            style & !WS_EX_TRANSPARENT
-        };
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_style);
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-#[tauri::command]
-pub fn set_click_through(_window: tauri::WebviewWindow, _enabled: bool) -> Result<(), String> {
-    Err("Click-through control is only available on Windows".to_string())
+    window
+        .set_ignore_cursor_events(enabled)
+        .map_err(|e| e.to_string())
 }

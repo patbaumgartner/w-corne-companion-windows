@@ -39,25 +39,5 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
-  },
-  "plugins": {
-    "opener": {
-      "disabled": false
-    },
-    "store": {
-      "disabled": false
-    },
-    "autostart": {
-      "disabled": false
-    },
-    "notification": {
-      "disabled": false
-    },
-    "dialog": {
-      "disabled": false
-    },
-    "global-shortcut": {
-      "disabled": false
-    }
   }
 }
