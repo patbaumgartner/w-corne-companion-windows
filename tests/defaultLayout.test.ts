@@ -9,7 +9,9 @@ describe('DEFAULT_LAYOUT', () => {
 
   it('has base layer with all keys defined', () => {
     const baseLayer = DEFAULT_LAYOUT.layers[0];
-    const matrixIds = VIAL_MATRIX_MAP.flat().filter((id): id is string => id !== null && id !== undefined);
+    const matrixIds = VIAL_MATRIX_MAP.flat().filter(
+      (id): id is string => id !== null && id !== undefined,
+    );
 
     for (const keyId of matrixIds) {
       expect(baseLayer.bindings[keyId]).toBeDefined();

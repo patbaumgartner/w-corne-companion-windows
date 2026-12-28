@@ -144,10 +144,11 @@ export function useKeyboardState(initialLayout: Layout) {
 
       const action = binding.holdAction;
       if (action?.type === 'layer' && typeof action.layer === 'number') {
+        const targetLayer = action.layer;
         if (binding.subLabel?.startsWith('MO')) {
           setActiveLayerStack((prev) => {
             const next = new Map(prev);
-            next.set(keyId, action.layer!);
+            next.set(keyId, targetLayer);
             return next;
           });
         }

@@ -4,7 +4,9 @@ import type { Layer } from '../src/types';
 
 describe('VIAL_MATRIX_MAP', () => {
   it('covers all 46 physical keys', () => {
-    const matrixIds = VIAL_MATRIX_MAP.flat().filter((id): id is string => id !== null && id !== undefined);
+    const matrixIds = VIAL_MATRIX_MAP.flat().filter(
+      (id): id is string => id !== null && id !== undefined,
+    );
     expect(matrixIds).toHaveLength(46);
     expect(new Set(matrixIds).size).toBe(46);
   });
@@ -21,14 +23,62 @@ describe('parseVialLayout', () => {
   it('parses a simple 1-layer layout', () => {
     // 4 rows x 12 cols, matching VIAL_MATRIX_MAP dimensions
     const layout: (string | number)[][] = [
-      ['KC_Q', 'KC_W', 'KC_E', 'KC_R', 'KC_T', 'KC_Y',
-        'KC_U', 'KC_I', 'KC_O', 'KC_P', 'KC_A', 'KC_S'],
-      ['KC_D', 'KC_F', 'KC_G', 'KC_H', 'KC_J', 'KC_K',
-        'KC_L', 'KC_Z', 'KC_X', 'KC_C', 'KC_V', 'KC_B'],
-      ['KC_LSFT', 'KC_TAB', -1, 'KC_ESC', 'KC_SPC', 'KC_TRNS',
-        'KC_TRNS', 'KC_BSPC', 'KC_DEL', 'KC_QUOTE', 'KC_COMM', 'KC_DOT'],
-      ['KC_LCTL', 'KC_TAB', -1, 'KC_TRNS', 'KC_TRNS', 'KC_TRNS',
-        'KC_ENT', 'KC_TRNS', 'KC_TRNS', 'KC_TRNS', 'KC_TRNS', 'KC_RALT'],
+      [
+        'KC_Q',
+        'KC_W',
+        'KC_E',
+        'KC_R',
+        'KC_T',
+        'KC_Y',
+        'KC_U',
+        'KC_I',
+        'KC_O',
+        'KC_P',
+        'KC_A',
+        'KC_S',
+      ],
+      [
+        'KC_D',
+        'KC_F',
+        'KC_G',
+        'KC_H',
+        'KC_J',
+        'KC_K',
+        'KC_L',
+        'KC_Z',
+        'KC_X',
+        'KC_C',
+        'KC_V',
+        'KC_B',
+      ],
+      [
+        'KC_LSFT',
+        'KC_TAB',
+        -1,
+        'KC_ESC',
+        'KC_SPC',
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_BSPC',
+        'KC_DEL',
+        'KC_QUOTE',
+        'KC_COMM',
+        'KC_DOT',
+      ],
+      [
+        'KC_LCTL',
+        'KC_TAB',
+        -1,
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_ENT',
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_RALT',
+      ],
     ];
 
     const layers = parseVialLayout([layout]);
@@ -44,10 +94,62 @@ describe('parseVialLayout', () => {
 
   it('handles MO(layer) momentary keys', () => {
     const layout: (string | number)[][] = [
-      ['KC_ESC', 'KC_Q', 'KC_W', 'KC_E', 'KC_R', 'KC_T', 'MO(1)', 'KC_Z', 'KC_U', 'KC_I', 'KC_O', 'KC_P'],
-      ['KC_TAB', 'KC_A', 'KC_S', 'KC_D', 'KC_F', 'KC_G', 'KC_H', 'KC_J', 'KC_K', 'KC_L', 'KC_QUOTE', 'KC_BSPC'],
-      ['KC_LSFT', 'KC_Z', 'KC_X', 'KC_C', 'KC_V', 'KC_B', -1, 'KC_N', 'KC_M', 'KC_COMM', 'KC_DOT', 'KC_SLSH'],
-      ['KC_LCTL', 'KC_TAB', -1, 'KC_ESC', 'KC_TRNS', 'KC_TRNS', 'KC_ENT', 'KC_TRNS', 'KC_TRNS', 'KC_TRNS', 'KC_TRNS', 'KC_RALT'],
+      [
+        'KC_ESC',
+        'KC_Q',
+        'KC_W',
+        'KC_E',
+        'KC_R',
+        'KC_T',
+        'MO(1)',
+        'KC_Z',
+        'KC_U',
+        'KC_I',
+        'KC_O',
+        'KC_P',
+      ],
+      [
+        'KC_TAB',
+        'KC_A',
+        'KC_S',
+        'KC_D',
+        'KC_F',
+        'KC_G',
+        'KC_H',
+        'KC_J',
+        'KC_K',
+        'KC_L',
+        'KC_QUOTE',
+        'KC_BSPC',
+      ],
+      [
+        'KC_LSFT',
+        'KC_Z',
+        'KC_X',
+        'KC_C',
+        'KC_V',
+        'KC_B',
+        -1,
+        'KC_N',
+        'KC_M',
+        'KC_COMM',
+        'KC_DOT',
+        'KC_SLSH',
+      ],
+      [
+        'KC_LCTL',
+        'KC_TAB',
+        -1,
+        'KC_ESC',
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_ENT',
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_TRNS',
+        'KC_RALT',
+      ],
     ];
 
     const layers = parseVialLayout([layout]);

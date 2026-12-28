@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Adaptive spaced-repetition typing engine (pure, unit-tested, keybr-style weighting)
+- OS keyboard layout mismatch detection as a testable pure module (QWERTY vs QWERTZ Y/Z positions)
+- Vial keymap import from the settings panel (JSON, parsed via `parseVialConfig`)
+- Settings panel: opacity slider, click-through toggle, all-layers overview, pressed-key highlighting (persisted to localStorage)
+- All-layers overview mode rendering every layer at once
+- Tauri commands: `set_opacity`, `set_click_through` (Windows layered-window API)
+
+### Fixed
+
+- CI `npm ci` failure: `eslint-plugin-jsx-a11y` peer range caps at eslint 9 — pinned eslint to ^9
+- Rust: added missing plugin dependencies to Cargo.toml (autostart, store, global-shortcut, dialog, notification)
+- Rust: replaced non-existent APIs (`std::ffi::UnicodeString`, Tauri v1 window calls) with compiling Tauri v2 code
+- `tauri:windows` script now uses the real `--bundles msi` flag
+
 ## [0.1.0] - 2026-12-25
 
 ### Added

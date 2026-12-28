@@ -4,7 +4,9 @@ import { VIAL_MATRIX_MAP } from '../src/data/vialParser';
 
 describe('PHYSICAL_LAYOUT', () => {
   it('defines all 46 keys of the Vial matrix exactly once', () => {
-    const matrixIds = VIAL_MATRIX_MAP.flat().filter((id): id is string => id !== null && id !== undefined);
+    const matrixIds = VIAL_MATRIX_MAP.flat().filter(
+      (id): id is string => id !== null && id !== undefined,
+    );
     const physicalIds = PHYSICAL_LAYOUT.map((key) => key.id);
 
     expect(physicalIds).toHaveLength(matrixIds.length);

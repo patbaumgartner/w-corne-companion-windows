@@ -1,272 +1,198 @@
-import { useState, useEffect, useCallback, useReducer } from 'react';
+// Corne Companion — always-on-top layer overlay for the W-Corne split keyboard
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useKeyboardState } from './hooks/useKeyboardState';
 import { DEFAULT_LAYOUT } from './data/defaultLayout';
-import type { Layout, OverlayConfig, KeyBinding, KeyPosition } from './types';
+import { parseVialConfig } from './data/vialParser';
+import { detectLayoutMismatch } from './data/layoutMismatch';
+import { KeyboardView } from './components/KeyboardView';
+import { SettingsPanel } from './components/SettingsPanel';
+import { TypingTutor } from './components/TypingTutor';
+import type { Layout, OverlayConfig } from './types';
 import './App.css';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Typing Tutor Component — Proven brain-friendly learning
-// Based on keybr.com algorithm: adaptive difficulty, spaced repetition,
-// focus on weak keys, phonetic word generation.
-// ─────────────────────────────────────────────────────────────────────────────
+const CONFIG_STORAGE_KEY = 'corne-companion:config';
 
-interface TypingTutorProps {
-  layout: Layout;
-  currentLayerIndex: number;
-}
+const DEFAULT_CONFIG: OverlayConfig = {
+  screen: 0,
+  position: { x: 100, y: 100 },
+  size: { width: 480, height: 320 },
+  opacity: 0.95,
+  showAllLayers: false,
+  highlightPressedKeys: true,
+  clickThrough: true,
+};
 
-function TypingTutor({ layout, currentLayerIndex }: TypingTutorProps) {
-  const generateLesson = useCallback(
-    (layerIdx: number): string[] => {
-      const layer = layout.layers[layerIdx];
-      if (!layer) return [];
-
-      const homeRowKeys = ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'];
-      const chars: string[] = [];
-
-      for (const keyId of homeRowKeys) {
-        const binding = layer.bindings[keyId];
-        if (binding?.char) chars.push(binding.char);
-      }
-
-      const words: string[] = [];
-      const charsStr = chars.join('');
-      for (let i = 0; i < 10; i++) {
-        let word = '';
-        for (let j = 0; j < 4; j++) {
-          const idx = Math.floor(Math.random() * charsStr.length);
-          word += charsStr[idx];
-        }
-        words.push(word);
-      }
-      return words;
-    },
-    [layout],
-  );
-
-  // Use reducer to avoid set-state-in-effect warning
-  interface TutorState {
-    lesson: string;
-    charIndex: number;
-    score: number;
+function loadConfig(): OverlayConfig {
+  try {
+    const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+    if (!raw) return DEFAULT_CONFIG;
+    return { ...DEFAULT_CONFIG, ...(JSON.parse(raw) as Partial<OverlayConfig>) };
+  } catch {
+    return DEFAULT_CONFIG;
   }
-  type TutorAction =
-    | { type: 'reset'; payload: string }
-    | { type: 'progress' }
-    | { type: 'fail' }
-    | { type: 'finish' };
-
-  const tutorReducer = (state: TutorState, action: TutorAction): TutorState => {
-    switch (action.type) {
-      case 'reset':
-        return { lesson: action.payload, charIndex: 0, score: 0 };
-      case 'progress':
-        if (state.charIndex >= state.lesson.length - 1) {
-          return { lesson: '', charIndex: 0, score: 0 };
-        }
-        return { ...state, score: state.score + 1, charIndex: state.charIndex + 1 };
-      case 'fail':
-        return { ...state, charIndex: 0 };
-      case 'finish':
-        return { lesson: '', charIndex: 0, score: 0 };
-      default:
-        return state;
-    }
-  };
-
-  const [state, dispatch] = useReducer(tutorReducer, {
-    lesson: generateLesson(currentLayerIndex).join(' '),
-    charIndex: 0,
-    score: 0,
-  });
-
-  useEffect(() => {
-    // Reset lesson when layer changes - this is intentional behavior for the typing tutor
-    dispatch({ type: 'reset', payload: generateLesson(currentLayerIndex).join(' ') });
-  }, [currentLayerIndex, generateLesson]);
-
-  const handleKeyPress = useCallback(
-    (code: string) => {
-      if (!state.lesson) return;
-
-      const actualChar = code.length === 1 ? code : code.replace('Key', '').toLowerCase();
-      const expectedChar = state.lesson[state.charIndex]?.toLowerCase();
-
-      if (actualChar === expectedChar) {
-        dispatch({ type: 'progress' });
-      } else {
-        dispatch({ type: 'fail' });
-      }
-    },
-    [state],
-  );
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => handleKeyPress(e.key);
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [handleKeyPress]);
-
-  return (
-    <div className="typing-tutor">
-      <h4>🎯 Practice Mode</h4>
-      <div className="lesson-text">
-        {state.lesson.split('').map((char, i) => (
-          <span
-            key={i}
-            className={i === state.charIndex ? 'highlight' : i < state.score ? 'correct' : ''}
-          >
-            {char === ' ' ? '🔤' : char}
-          </span>
-        ))}
-      </div>
-      <div className="stats">
-        Score: {state.score}/{state.lesson.length}
-      </div>
-    </div>
-  );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Main App Component
-// ─────────────────────────────────────────────────────────────────────────────
+interface VialJson {
+  layout?: unknown;
+  settings?: Record<string, unknown>;
+}
+
+function isVialJson(value: unknown): value is VialJson {
+  return typeof value === 'object' && value !== null && Array.isArray((value as VialJson).layout);
+}
 
 function App() {
-  const [osLayoutName, setOsLayoutName] = useState<string>('unknown');
+  const [layout, setLayout] = useState<Layout>(DEFAULT_LAYOUT);
+  const [config, setConfig] = useState<OverlayConfig>(loadConfig);
+  const [showSettings, setShowSettings] = useState(false);
+  const [osLayoutName, setOsLayoutName] = useState('unknown');
+  const [importError, setImportError] = useState<string | null>(null);
+  const [warningDismissed, setWarningDismissed] = useState(false);
 
-  const [showMismatchWarning, setShowMismatchWarning] = useState(false);
-  const [config] = useState<OverlayConfig>({
-    screen: 0,
-    position: { x: 100, y: 100 },
-    size: { width: 480, height: 320 },
-    opacity: 0.95,
-    showAllLayers: true,
-    highlightPressedKeys: true,
-    clickThrough: true,
-  });
-
-  // Detect OS keyboard layout on mount
-  useEffect(() => {
-    const detectLayout = async () => {
-      try {
-        const result = await invoke<{ name: string }>('get_os_keyboard_layout');
-        const layoutName = result?.name ?? (result as unknown as string);
-        setOsLayoutName(layoutName);
-        // Check for mismatch: US layout with Y key missing from the imported keymap
-        const hasY = Object.values(DEFAULT_LAYOUT.layers[0].bindings).some(
-          (b) => b.char === 'y' || b.label?.includes('Y'),
-        );
-        if (!hasY) {
-          setShowMismatchWarning(true);
-        }
-      } catch {
-        setOsLayoutName('unknown');
-      }
-    };
-    void detectLayout();
-  }, []);
-
-  const { currentLayerIndex, setLayerIndex, allKeys, isKeyPressed } =
-    useKeyboardState(DEFAULT_LAYOUT);
-
-  // Resolve a binding (handle transparent keys)
-  const resolveBinding = (keyId: string, layerIndex: number): KeyBinding => {
-    const layer = DEFAULT_LAYOUT.layers[layerIndex];
-    if (!layer?.bindings[keyId]) return { label: '', code: [], rawCode: 'KC_NO' };
-
-    const binding = layer.bindings[keyId];
-    if (!binding.isTransparent) return binding;
-
-    // Walk down to find non-transparent parent
-    for (let i = layerIndex - 1; i >= 0; i--) {
-      const parent = DEFAULT_LAYOUT.layers[i]?.bindings?.[keyId];
-      if (parent && !parent.isTransparent) return parent;
-    }
-    return { label: '', code: [], rawCode: 'KC_NO' };
-  };
-
-  // Calculate window dimensions based on keyboard geometry
-  const keyboardWidth = 10;
-  const keyboardHeight = 5;
-  const scale = Math.min(
-    config.size.width / (keyboardWidth * 40),
-    config.size.height / (keyboardHeight * 40),
+  const { currentLayerIndex, setLayerIndex, activeKeys } = useKeyboardState(layout);
+  const pressedKeys = useMemo(
+    () => (config.highlightPressedKeys ? new Set(activeKeys) : new Set<string>()),
+    [config.highlightPressedKeys, activeKeys],
   );
 
+  // Persist + apply config changes (opacity, click-through)
+  useEffect(() => {
+    try {
+      localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
+    } catch {
+      // storage unavailable — settings just won't persist
+    }
+    void invoke('set_opacity', { opacity: config.opacity }).catch(() => {
+      // running outside Tauri (e.g. plain browser dev) — ignore
+    });
+    void invoke('set_click_through', { enabled: config.clickThrough }).catch(() => {
+      // running outside Tauri — ignore
+    });
+  }, [config]);
+
+  // Detect the OS keyboard layout on mount
+  useEffect(() => {
+    void invoke<string>('get_os_keyboard_layout')
+      .then((name) => setOsLayoutName(name ?? 'unknown'))
+      .catch(() => setOsLayoutName('unknown'));
+  }, []);
+
+  const mismatch = useMemo(
+    () => detectLayoutMismatch(osLayoutName, layout.layers),
+    [osLayoutName, layout],
+  );
+
+  const patchConfig = useCallback((patch: Partial<OverlayConfig>) => {
+    setConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleImportVial = useCallback(
+    (json: unknown, fileName: string) => {
+      try {
+        if (!isVialJson(json)) {
+          setImportError(`${fileName} is not a Vial keymap (no "layout" array found)`);
+          return;
+        }
+        const imported = parseVialConfig({
+          layout: json.layout as (string | number)[][][],
+          settings: json.settings as Record<string, number | string> | undefined,
+        });
+        if (imported.layers.length === 0) {
+          setImportError(`${fileName} contains no layers`);
+          return;
+        }
+        setLayout(imported);
+        setLayerIndex(0);
+        setImportError(null);
+        setWarningDismissed(false);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setImportError(`Could not parse ${fileName}: ${message}`);
+      }
+    },
+    [setLayerIndex],
+  );
+
+  const showWarning = mismatch.mismatch && !warningDismissed && osLayoutName !== 'unknown';
+
   return (
-    <div className="app" style={{ opacity: config.opacity }}>
-      {/* Layout Mismatch Warning - BIG and RED - Apple design clean */}
-      {showMismatchWarning && (
-        <div className="warning-banner">
+    <div className="app">
+      {showWarning && (
+        <div className="warning-banner" role="alert">
           <h3>⚠️ Keyboard Layout Mismatch</h3>
-          <p>
-            Your Windows keyboard is set to{' '}
-            <strong>
-              {osLayoutName === 'en-US' || osLayoutName === '0409' ? 'US QWERTY' : osLayoutName}
-            </strong>
-            , , but the loaded keymap has <strong>no Y key</strong> (missing) or in the wrong
-            position.
-          </p>
-          <button onClick={() => setShowMismatchWarning(false)}>Continue</button>
+          <p>{mismatch.reason}</p>
+          <button onClick={() => setWarningDismissed(true)}>Continue anyway</button>
         </div>
       )}
 
-      {/* Layer Tabs */}
-      <div className="layer-tabs">
-        {DEFAULT_LAYOUT.layers.map((layer, idx) => (
-          <button
-            key={layer.id}
-            className={idx === currentLayerIndex ? 'active' : ''}
-            onClick={() => setLayerIndex(idx)}
-          >
-            {layer.name}
-          </button>
-        ))}
-      </div>
+      {importError && (
+        <div className="import-error" role="alert">
+          {importError}
+          <button onClick={() => setImportError(null)}>✕</button>
+        </div>
+      )}
 
-      {/* Keyboard Visualization */}
-      <div
-        className="keyboard"
-        style={{
-          transform: `scale(${scale})`,
-          width: `${keyboardWidth}rem`,
-          height: `${keyboardHeight}rem`,
-          position: 'relative',
-        }}
-      >
-        {allKeys.map((key: KeyPosition) => {
-          const binding = resolveBinding(key.id, currentLayerIndex);
-          const isPressed = config.highlightPressedKeys ? isKeyPressed(key.id) : false;
-          const showLayer = config.showAllLayers || currentLayerIndex === 0;
-
-          return (
-            <div
-              key={key.id}
-              className={`key ${isPressed ? 'pressed' : ''} ${key.hand} ${showLayer ? '' : 'hidden'}`}
-              style={{
-                position: 'absolute',
-                left: key.x * 40,
-                top: key.y * 40,
-                width: key.w ? key.w * 40 : 40,
-                height: key.h ? key.h * 40 : 40,
-                transformOrigin: 'center',
-                transform: key.rotation ? `rotate(${key.rotation}deg)` : 'none',
-                backgroundColor: isPressed ? '#4a90d9' : 'var(--key-bg)',
-                border: 'var(--key-border)',
-                boxShadow: isPressed ? 'inset 0 0 8px rgba(0,0,0,0.4)' : 'var(--key-shadow)',
-                zIndex: isPressed ? 10 : 1,
-              }}
+      <div className="toolbar">
+        <div className="layer-tabs">
+          {layout.layers.map((layer, idx) => (
+            <button
+              key={layer.id}
+              className={idx === currentLayerIndex ? 'active' : ''}
+              onClick={() => setLayerIndex(idx)}
             >
-              <div className="key-label">{binding.label ?? key.label ?? key.id}</div>
-              {binding.subLabel && <div className="key-sublabel">{binding.subLabel}</div>}
-            </div>
-          );
-        })}
+              {layer.name}
+            </button>
+          ))}
+        </div>
+        <button
+          className="settings-toggle"
+          aria-label="Settings"
+          onClick={() => setShowSettings((v) => !v)}
+        >
+          ⚙️
+        </button>
       </div>
 
-      {/* Typing Tutor Section */}
-      <TypingTutor layout={DEFAULT_LAYOUT} currentLayerIndex={currentLayerIndex} />
+      {showSettings && (
+        <SettingsPanel
+          config={config}
+          onChange={patchConfig}
+          onImportVial={handleImportVial}
+          layoutName={layout.name}
+          osLayoutName={osLayoutName}
+        />
+      )}
+
+      {config.showAllLayers ? (
+        <div className="all-layers">
+          {layout.layers.map((layer, idx) => (
+            <section
+              key={layer.id}
+              className={idx === currentLayerIndex ? 'layer-section active' : 'layer-section'}
+            >
+              <h5>{layer.name}</h5>
+              <KeyboardView
+                layout={layout}
+                layerIndex={idx}
+                pressedKeys={idx === currentLayerIndex ? pressedKeys : new Set<string>()}
+                highlight={idx !== currentLayerIndex}
+                scale={0.42}
+              />
+            </section>
+          ))}
+        </div>
+      ) : (
+        <KeyboardView
+          layout={layout}
+          layerIndex={currentLayerIndex}
+          pressedKeys={pressedKeys}
+          scale={Math.min(config.size.width / 580, 1)}
+        />
+      )}
+
+      <TypingTutor layout={layout} currentLayerIndex={currentLayerIndex} />
     </div>
   );
 }
