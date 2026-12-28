@@ -157,7 +157,7 @@ mod keyboard_hook {
         APP.set(app).map_err(|_| "keyboard hook already started".to_string())?;
         unsafe {
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), std::ptr::null_mut(), 0);
-            if hook == std::ptr::null_mut() {
+            if hook.is_null() {
                 return Err("SetWindowsHookExW failed".to_string());
             }
         }
