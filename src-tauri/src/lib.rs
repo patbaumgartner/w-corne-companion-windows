@@ -25,7 +25,7 @@ pub fn run() {
                 .map(|w| w.set_always_on_top(true));
             Ok(())
         })
-        .run(tauri::generate_context!)
+        .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 
@@ -33,18 +33,24 @@ pub fn run() {
 
 #[cfg(windows)]
 mod os_keyboard {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayoutNameW;
 
-    /// Returns the active Windows keyboard layout as an 8-digit hex HKL string,
-    /// e.g. "00000409" (en-US) or "00000407" (de-DE). The low word is the
-    /// LANGID: `0x0409` = en-US, `0x0407` = de-DE, ...
+    /// Returns the active Windows keyboard layout name, e.g. "00000409"
+    /// (en-US) or "00000407" (de-DE). The low word is the LANGID:
+    /// `0x0409` = en-US, `0x0407` = de-DE, ...
     #[tauri::command]
     pub fn get_os_keyboard_layout() -> Result<String, String> {
-        let hkl = unsafe { GetKeyboardLayout(0) };
-        if hkl == 0 {
-            return Err("GetKeyboardLayout failed".to_string());
+        // KL_NAMELENGTH is 9 (8 hex chars + NUL)
+        let mut buf = [0u16; 9];
+        let ok = unsafe { GetKeyboardLayoutNameW(buf.as_mut_ptr()) };
+        if ok == 0 {
+            return Err("GetKeyboardLayoutNameW failed".to_string());
         }
-        Ok(format!("{:08x}", hkl as u32))
+        let name = String::from_utf16_lossy(&buf).trim_end_matches('\0').to_string();
+        if name.is_empty() {
+            return Err("empty keyboard layout name".to_string());
+        }
+        Ok(name)
     }
 }
 
@@ -129,17 +135,20 @@ mod keyboard_hook {
 
     // windows-sys hook proc signature: (i32, WPARAM=usize, LPARAM=isize) -> LRESULT=isize
     unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: usize, lparam: isize) -> isize {
-        if code >= 0 {
-            let kbd = &*(lparam as *const KBDLLHOOKSTRUCT);
-            let pressed = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-            if let (Some(event_code), Some(app)) = (vk_to_event_code(kbd.vkCode), APP.get()) {
-                let _ = app.emit(
-                    "key-event",
-                    serde_json::json!({ "code": event_code, "pressed": pressed }),
-                );
+        // Edition 2024: unsafe fn bodies need explicit unsafe blocks
+        unsafe {
+            if code >= 0 {
+                let kbd = &*(lparam as *const KBDLLHOOKSTRUCT);
+                let pressed = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+                if let (Some(event_code), Some(app)) = (vk_to_event_code(kbd.vkCode), APP.get()) {
+                    let _ = app.emit(
+                        "key-event",
+                        serde_json::json!({ "code": event_code, "pressed": pressed }),
+                    );
+                }
             }
+            CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
         }
-        CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
     }
 
     /// Install the low-level keyboard hook. Call once at startup.
@@ -171,7 +180,7 @@ pub fn start_keyboard_hook() -> Result<(), String> {
 /// transparent Tauri windows are already WS_EX_LAYERED, so alpha just applies.
 #[cfg(windows)]
 #[tauri::command]
-pub fn set_opacity(window: tauri::WebviewWindow, opacity: f64) -> Result<(), String> {
+fn set_opacity(window: tauri::WebviewWindow, opacity: f64) -> Result<(), String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         SetLayeredWindowAttributes, LWA_ALPHA,
     };
@@ -188,14 +197,14 @@ pub fn set_opacity(window: tauri::WebviewWindow, opacity: f64) -> Result<(), Str
 
 #[cfg(not(windows))]
 #[tauri::command]
-pub fn set_opacity(_window: tauri::WebviewWindow, _opacity: f64) -> Result<(), String> {
+fn set_opacity(_window: tauri::WebviewWindow, _opacity: f64) -> Result<(), String> {
     Err("Opacity control is only available on Windows".to_string())
 }
 
 /// Toggle click-through so the overlay ignores mouse input.
 /// Cross-platform Tauri API (WS_EX_TRANSPARENT on Windows under the hood).
 #[tauri::command]
-pub fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
     window
         .set_ignore_cursor_events(enabled)
         .map_err(|e| e.to_string())
