@@ -1,9 +1,18 @@
 // Keyboard state hook — tracks active keys and layer state
-// Uses native Windows keyboard events via Tauri invoke
+// Native Windows key events arrive via the Tauri `key-event` channel (the
+// overlay window is non-focusable, so browser key events don't fire there);
+// browser keydown/keyup remain as the dev/demo fallback.
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Layout, Layer, KeyBinding } from '../types';
 import { PHYSICAL_LAYOUT } from '../data/physicalLayout';
+
+interface NativeKeyEvent {
+  code: string;
+  pressed: boolean;
+}
 
 export function useKeyboardState(initialLayout: Layout) {
   const [activeKeys, setActiveKeys] = useState<Set<string>>(new Set());
@@ -126,11 +135,10 @@ export function useKeyboardState(initialLayout: Layout) {
   const currentLayer = resolveLayer(currentLayerIndex);
   const codeToKey = codeToKeyIdMap();
 
-  // Browser key event handlers (for demo/fallback)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      const keyId = codeToKey.get(e.code);
+  // Shared key-event logic (used by both native and browser event sources)
+  const applyKeyDown = useCallback(
+    (code: string) => {
+      const keyId = codeToKey.get(code);
       if (!keyId) return;
 
       setActiveKeys((prev) => {
@@ -153,10 +161,13 @@ export function useKeyboardState(initialLayout: Layout) {
           });
         }
       }
-    };
+    },
+    [codeToKey, currentLayer],
+  );
 
-    const handleKeyUp = (e: KeyboardEvent) => {
-      const keyId = codeToKey.get(e.code);
+  const applyKeyUp = useCallback(
+    (code: string) => {
+      const keyId = codeToKey.get(code);
       if (!keyId) return;
 
       setActiveKeys((prev) => {
@@ -172,6 +183,53 @@ export function useKeyboardState(initialLayout: Layout) {
         }
         return next;
       });
+    },
+    [codeToKey],
+  );
+
+  // Native Windows key events via the Tauri low-level keyboard hook
+  useEffect(() => {
+    let unlisten: UnlistenFn | undefined;
+    let disposed = false;
+
+    void listen<NativeKeyEvent>('key-event', (event) => {
+      if (event.payload.pressed) {
+        applyKeyDown(event.payload.code);
+      } else {
+        applyKeyUp(event.payload.code);
+      }
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    }).catch(() => {
+      // running outside Tauri (browser dev) — browser fallback covers it
+    });
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [applyKeyDown, applyKeyUp]);
+
+  // Start the native keyboard hook when running inside Tauri
+  useEffect(() => {
+    void invoke('start_keyboard_hook').catch(() => {
+      // non-Windows / browser — highlighting still works via browser events
+    });
+  }, []);
+
+  // Browser key event handlers (for demo/fallback)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      applyKeyDown(e.code);
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      applyKeyUp(e.code);
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -181,7 +239,7 @@ export function useKeyboardState(initialLayout: Layout) {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [codeToKey, currentLayer]);
+  }, [applyKeyDown, applyKeyUp]);
 
   return {
     activeKeys,

@@ -134,7 +134,7 @@ function App() {
         </div>
       )}
 
-      <div className="toolbar">
+      <div className="toolbar" data-tauri-drag-region>
         <div className="layer-tabs">
           {layout.layers.map((layer, idx) => (
             <button
