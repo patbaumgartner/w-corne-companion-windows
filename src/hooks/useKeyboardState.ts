@@ -198,15 +198,17 @@ export function useKeyboardState(initialLayout: Layout) {
       } else {
         applyKeyUp(event.payload.code);
       }
-    }).then((fn) => {
-      if (disposed) {
-        fn();
-      } else {
-        unlisten = fn;
-      }
-    }).catch(() => {
-      // running outside Tauri (browser dev) — browser fallback covers it
-    });
+    })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {
+        // running outside Tauri (browser dev) — browser fallback covers it
+      });
 
     return () => {
       disposed = true;

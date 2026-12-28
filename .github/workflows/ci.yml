@@ -73,7 +73,8 @@ jobs:
           toolchain: stable
       - uses: actions-rs/cargo@v1
         with:
-          command: check --lib
+          command: check
+          args: --lib
 
   clippy:
     name: Rust Clippy (Linux-compatible subset)
@@ -89,7 +90,8 @@ jobs:
           components: clippy
       - uses: actions-rs/cargo@v1
         with:
-          command: clippy --lib -- -D warnings
+          command: clippy
+          args: --lib -- -D warnings
 
   build:
     name: Build (Linux for web preview)
