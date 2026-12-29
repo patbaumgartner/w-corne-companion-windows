@@ -128,11 +128,13 @@ function makeLayer(id: number, bindings: (string | number)[][]): Layer {
       const kcStr = String(kc).replace('KC_', '');
       const kcInfo = KEYCODES[kcStr];
 
-      // Handle transparent keys and -1 (no key)
+      // -1 means "no key" in this position: show an empty cap (the physical
+      // grid label shows through) — matches parseKeycode() in vialParser.ts.
+      const isNoKey = kc === -1 || kc === '-1';
       const isTransparent = kcStr === 'TRNS';
 
       result[keyId] = {
-        label: isTransparent ? '▽' : (kcInfo?.label ?? kcStr),
+        label: isNoKey ? '' : isTransparent ? '▽' : (kcInfo?.label ?? kcStr),
         code: [],
         rawCode: String(kc),
         char: kcInfo?.char,

@@ -104,10 +104,33 @@ describe('makeLayer helper function', () => {
     ];
 
     const layer = makeLayer(0, layout);
-    // The -1 position should have empty label and rawCode '-1'
-    expect(layer.bindings.L_R0_C0?.label).toBe('TRNS');
+    // -1 = no key: empty label (physical grid label shows through), rawCode '-1'
+    expect(layer.bindings.L_R0_C0?.label).toBe('');
     expect(layer.bindings.L_R0_C0?.rawCode).toBe('-1');
     expect(layer.bindings.L_R0_C0?.code).toEqual([]);
+    expect(layer.bindings.L_R0_C0?.isTransparent).toBe(false);
+  });
+
+  it('accepts the string form of -1 no-key positions', () => {
+    const layout: (string | number)[][] = [['-1', 'KC_Q'], ['KC_W', 'KC_E']];
+    const layer = makeLayer(0, layout);
+    expect(layer.bindings.L_R0_C0?.label).toBe('');
+    expect(layer.bindings.L_R0_C0?.rawCode).toBe('-1');
+  });
+
+  it('does not treat -1 positions as transparent', () => {
+    // A no-key position must not fall through to lower layers (unlike KC_TRNS)
+    const layout: (string | number)[][] = [
+      [-1, 'KC_Q'],
+      ['KC_W', 'KC_E'],
+    ];
+    const layer = makeLayer(0, layout);
+    expect(layer.bindings.L_R0_C0?.isTransparent).toBe(false);
+    // resolveBinding treats transparent as fall-through; -1 must block it
+    const noKey = layer.bindings.L_R0_C0;
+    expect(noKey).toBeDefined();
+    expect(noKey?.label).toBe('');
+    expect(noKey?.rawCode).toBe('-1');
   });
 
   it('marks KC_TRNS keys as transparent', () => {

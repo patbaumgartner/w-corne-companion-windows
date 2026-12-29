@@ -71,10 +71,13 @@ jobs:
       - uses: actions-rs/toolchain@v1
         with:
           toolchain: stable
-      - uses: actions-rs/cargo@v1
-        with:
-          command: check
-          args: --lib
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Cargo check
+        run: cargo check --lib
+        working-directory: src-tauri
 
   clippy:
     name: Rust Clippy (Linux-compatible subset)
@@ -88,10 +91,13 @@ jobs:
         with:
           toolchain: stable
           components: clippy
-      - uses: actions-rs/cargo@v1
-        with:
-          command: clippy
-          args: --lib -- -D warnings
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Cargo clippy
+        run: cargo clippy --lib -- -D warnings
+        working-directory: src-tauri
 
   build:
     name: Build (Linux for web preview)

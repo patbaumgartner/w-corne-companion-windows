@@ -1,13 +1,16 @@
 # Corne Companion
 
-[![CI](https://github.com/patbaumgartner/corne-companion/actions/workflows/ci.yml/badge.svg)](https://github.com/patbaumgartner/corne-companion/actions/workflows/ci.yml)
+[![CI](https://github.com/patbaumgartner/w-corne-companion-windows/actions/workflows/ci.yml/badge.svg)](https://github.com/patbaumgartner/w-corne-companion-windows/actions/workflows/ci.yml)
+[![Tauri Build](https://github.com/patbaumgartner/w-corne-companion-windows/actions/workflows/tauri-build.yml/badge.svg)](https://github.com/patbaumgartner/w-corne-companion-windows/actions/workflows/tauri-build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-0078D4?style=flat-square&logo=windows)
 ![Tauri](https://img.shields.io/badge/Tauri%202.0-23D5AB?style=flat-square&logo=tauri)
 
 Always-on-top keyboard layer companion for the **W-Corne split keyboard** — see every layer, catch layout mismatches, and learn your new keyboard super fast.
 
-![Corne Companion overlay demo](https://raw.githubusercontent.com/patbaumgartner/corne-companion/main/public/demo.gif)
+![Corne Companion overlay demo](demo.gif)
+
+*Demo coming soon — no demo.gif has been committed yet.*
 
 ## ✨ Features
 
@@ -38,13 +41,13 @@ If you've recently switched to a **W-Corne split keyboard** (especially with a M
 
 ### Download
 
-Pre-built installers are available in the [Releases](https://github.com/patbaumgartner/corne-companion/releases) tab.
+Pre-built installers are available in the [Releases](https://github.com/patbaumgartner/w-corne-companion-windows/releases) tab.
 
 ### Build from Source
 
 ```bash
-git clone https://github.com/patbaumgartner/corne-companion.git
-cd corne-companion
+git clone https://github.com/patbaumgartner/w-corne-companion-windows.git
+cd w-corne-companion-windows
 npm install
 npm run dev        # development server at http://localhost:5173
 npm run tauri:dev  # launch Tauri dev window

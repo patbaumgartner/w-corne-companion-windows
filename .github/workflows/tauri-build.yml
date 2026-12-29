@@ -49,14 +49,13 @@ jobs:
         run: npm run build
       
       - name: Build Tauri app
-        uses: tauri-apps/tauri-action@action-v2
+        uses: tauri-apps/tauri-action@v0
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER: echo ""
         with:
-          distDir: ./dist
-          devPath: http://localhost:5173
-          skipNpmInstall: true
-          target: x86_64-pc-windows-gnu
+          projectPath: .
+          args: --target x86_64-pc-windows-gnu
       
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
