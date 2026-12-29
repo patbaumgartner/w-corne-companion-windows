@@ -202,10 +202,23 @@ fn set_opacity(_window: tauri::WebviewWindow, _opacity: f64) -> Result<(), Strin
 }
 
 /// Toggle click-through so the overlay ignores mouse input.
-/// Cross-platform Tauri API (WS_EX_TRANSPARENT on Windows under the hood).
+/// Uses WS_EX_TRANSPARENT directly on Windows for proper mouse passthrough.
+#[cfg(windows)]
 #[tauri::command]
-fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
-    window
-        .set_ignore_cursor_events(enabled)
-        .map_err(|e| e.to_string())
+pub fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, SetWindowLongW, GWL_EXSTYLE, WS_EX_TRANSPARENT,
+    };
+
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?.0;
+    unsafe {
+        let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+        let new_style: i32 = if enabled {
+            style | WS_EX_TRANSPARENT as i32
+        } else {
+            style & !(WS_EX_TRANSPARENT as i32)
+        };
+        SetWindowLongW(hwnd, GWL_EXSTYLE, new_style);
+    };
+    Ok(())
 }
