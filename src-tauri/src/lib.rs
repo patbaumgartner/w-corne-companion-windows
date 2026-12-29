@@ -59,7 +59,7 @@ pub use os_keyboard::get_os_keyboard_layout;
 
 #[cfg(not(windows))]
 #[tauri::command]
-pub fn get_os_keyboard_layout() -> Result<String, String> {
+fn get_os_keyboard_layout() -> Result<String, String> {
     Err("Keyboard layout detection is only available on Windows".to_string())
 }
 
@@ -170,7 +170,7 @@ pub use keyboard_hook::start_keyboard_hook;
 
 #[cfg(not(windows))]
 #[tauri::command]
-pub fn start_keyboard_hook() -> Result<(), String> {
+fn start_keyboard_hook() -> Result<(), String> {
     Err("Live key hooking is only available on Windows".to_string())
 }
 
