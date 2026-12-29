@@ -77,7 +77,7 @@ function App() {
     void invoke('set_click_through', { enabled: config.clickThrough }).catch(() => {
       // running outside Tauri — ignore
     });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [config.clickThrough]);
   useEffect(() => {
     void invoke<string>('get_os_keyboard_layout')
       .then((name) => setOsLayoutName(name ?? 'unknown'))

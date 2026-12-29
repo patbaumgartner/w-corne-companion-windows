@@ -124,18 +124,27 @@ function makeLayer(id: number, bindings: (string | number)[][]): Layer {
       const keyId = VIAL_MATRIX_MAP[r]?.[c];
       if (keyId === null || keyId === undefined) continue;
       const kc = bindings[r][c];
+
       const kcStr = String(kc).replace('KC_', '');
       const kcInfo = KEYCODES[kcStr];
+
+      // Handle transparent keys and -1 (no key)
+      const isTransparent = kcStr === 'TRNS';
+
       result[keyId] = {
-        label: kcInfo?.label ?? kcStr,
+        label: isTransparent ? '▽' : (kcInfo?.label ?? kcStr),
         code: [],
         rawCode: String(kc),
         char: kcInfo?.char,
+        isTransparent,
       };
     }
   }
   return { id: `layer-${id}`, name: LAYER_NAMES[id] ?? `Layer ${id}`, bindings: result };
 }
+
+// Export for testing
+export { makeLayer };
 
 // ─── Layer definitions as keycode strings ────────────────────────────────────
 const LAYER_0: (string | number)[][] = [

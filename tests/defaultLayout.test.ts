@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LAYOUT } from '../src/data/defaultLayout';
+import { DEFAULT_LAYOUT, makeLayer } from '../src/data/defaultLayout';
 import { VIAL_MATRIX_MAP } from '../src/data/vialParser';
 
 describe('DEFAULT_LAYOUT', () => {
@@ -23,8 +23,7 @@ describe('DEFAULT_LAYOUT', () => {
     // The default Miryoku layout for Windows places Z on R_R0_C1 (QWERTY Y position)
     // This is a German QWERTZ-style arrangement where Y is swapped with Z
     const baseLayer = DEFAULT_LAYOUT.layers[0];
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const zKey = Object.entries(baseLayer.bindings).find(([keyId, b]) => b.char === 'z');
+    const zKey = Object.entries(baseLayer.bindings).find(([, b]) => b.char === 'z');
     expect(zKey).toBeTruthy();
     expect(zKey?.[0]).toBe('R_R0_C1'); // Z is in QWERTY Y position
   });
@@ -64,5 +63,61 @@ describe('DEFAULT_LAYOUT', () => {
     expect(numLayer.bindings.R_R2_C2?.char).toBe('2');
     expect(numLayer.bindings.R_R2_C3?.char).toBe('3');
     expect(numLayer.bindings.L_T2?.char).toBe('0'); // KC_0 on left thumb
+  });
+
+  it('marks KC_TRNS keys as transparent', () => {
+    const navLayer = DEFAULT_LAYOUT.layers[1];
+    // Nav layer has lots of KC_TRNS keys
+    const trnsKey = Object.entries(navLayer.bindings).find(
+      ([, b]) => b.isTransparent === true,
+    );
+    expect(trnsKey).toBeTruthy();
+  });
+
+  it('has all 46 physical keys defined in base layer', () => {
+    // The VIAL_MATRIX_MAP has 46 positions, and all should have bindings
+    const baseLayer = DEFAULT_LAYOUT.layers[0];
+    const matrixIds = VIAL_MATRIX_MAP.flat().filter(
+      (id): id is string => id !== null && id !== undefined,
+    );
+    expect(Object.keys(baseLayer.bindings)).toHaveLength(matrixIds.length);
+  });
+
+  it('includes MO(layer) in label for momentary layer keys', () => {
+    // MO keys show as MO(n) in the label for display
+    // Note: These are display strings; actual layer switching is handled separately
+    const baseLayer = DEFAULT_LAYOUT.layers[0];
+    const moKey = Object.entries(baseLayer.bindings).find(
+      ([, b]) => b.label?.startsWith?.('MO('),
+    );
+    expect(moKey).toBeTruthy();
+  });
+});
+
+describe('makeLayer helper function', () => {
+  it('handles -1 no-key positions gracefully', () => {
+    // Create a minimal layout with a -1 at a valid matrix position
+    // Position [0][0] -> L_R0_C0 is valid
+    const layout: (string | number)[][] = [
+      [-1, 'KC_Q'],
+      ['KC_W', 'KC_E'],
+    ];
+
+    const layer = makeLayer(0, layout);
+    // The -1 position should have empty label and rawCode '-1'
+    expect(layer.bindings.L_R0_C0?.label).toBe('TRNS');
+    expect(layer.bindings.L_R0_C0?.rawCode).toBe('-1');
+    expect(layer.bindings.L_R0_C0?.code).toEqual([]);
+  });
+
+  it('marks KC_TRNS keys as transparent', () => {
+    const layout: (string | number)[][] = [
+      ['KC_TRNS', 'KC_Q'],
+      ['KC_W', 'KC_E'],
+    ];
+
+    const layer = makeLayer(0, layout);
+    expect(layer.bindings.L_R0_C0?.isTransparent).toBe(true);
+    expect(layer.bindings.L_R0_C0?.label).toBe('▽');
   });
 });

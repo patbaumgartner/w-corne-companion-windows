@@ -3,10 +3,10 @@
 // overlay window is non-focusable, so browser key events don't fire there);
 // browser keydown/keyup remain as the dev/demo fallback.
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { Layout, Layer, KeyBinding } from '../types';
+import type { Layout, KeyBinding } from '../types';
 import { PHYSICAL_LAYOUT } from '../data/physicalLayout';
 
 interface NativeKeyEvent {
@@ -26,7 +26,7 @@ export function useKeyboardState(initialLayout: Layout) {
   }, [activeKeys]);
 
   // Build the Code -> KeyId map (maps browser event codes to physical key IDs)
-  const codeToKeyIdMap = useCallback(() => {
+  const codeToKeyMap = useMemo(() => {
     const map = new Map<string, string>();
     const fallback: Record<string, string> = {
       // Left hand
@@ -36,11 +36,6 @@ export function useKeyboardState(initialLayout: Layout) {
       KeyE: 'L_R0_C3',
       KeyR: 'L_R0_C4',
       KeyT: 'L_R0_C5',
-      KeyA: 'L_R1_C1',
-      KeyS: 'L_R1_C2',
-      KeyD: 'L_R1_C3',
-      KeyF: 'L_R1_C4',
-      KeyG: 'L_R1_C5',
       KeyZ: 'L_R2_C1',
       KeyX: 'L_R2_C2',
       KeyC: 'L_R2_C3',
@@ -72,7 +67,6 @@ export function useKeyboardState(initialLayout: Layout) {
       Period: 'R_R2_C4',
       Slash: 'R_R2_C5',
       ShiftRight: 'R_R2_C1',
-      ControlRight: 'R_R3_C4',
       AltRight: 'R_R3_C5',
       Enter: 'R_T1',
       Backspace: 'R_T2',
@@ -102,38 +96,35 @@ export function useKeyboardState(initialLayout: Layout) {
     return map;
   }, [initialLayout]);
 
-  // Resolve a layer (handle transparent keys)
-  const resolveLayer = useCallback(
-    (layerIndex: number): Layer => {
-      const layer = initialLayout.layers[layerIndex];
-      if (!layer) return initialLayout.layers[0];
-
-      const resolvedBindings: Record<string, KeyBinding> = {};
-      for (const [keyId, binding] of Object.entries(layer.bindings)) {
-        if (binding.isTransparent) {
-          // Resolve transparent keys
-          for (let i = Math.min(layerIndex, initialLayout.layers.length - 1); i >= 0; i--) {
-            const parentBinding = initialLayout.layers[i]?.bindings?.[keyId];
-            if (parentBinding && !parentBinding.isTransparent) {
-              resolvedBindings[keyId] = parentBinding;
-              break;
-            }
-          }
-        } else {
-          resolvedBindings[keyId] = binding;
-        }
-      }
-
-      return { ...layer, bindings: resolvedBindings };
-    },
-    [initialLayout],
-  );
-
   // Calculate current layer index
   const currentLayerIndex = Math.max(baseLayerIndex, ...Array.from(activeLayerStack.values()), 0);
 
-  const currentLayer = resolveLayer(currentLayerIndex);
-  const codeToKey = codeToKeyIdMap();
+  // Resolve a layer (handle transparent keys)
+  const resolvedLayer = useMemo(() => {
+    const layer = initialLayout.layers[currentLayerIndex];
+    if (!layer) return initialLayout.layers[0];
+
+    const resolvedBindings: Record<string, KeyBinding> = {};
+    for (const [keyId, binding] of Object.entries(layer.bindings)) {
+      if (binding.isTransparent) {
+        // Resolve transparent keys
+        for (let i = Math.min(currentLayerIndex, initialLayout.layers.length - 1); i >= 0; i--) {
+          const parentBinding = initialLayout.layers[i]?.bindings?.[keyId];
+          if (parentBinding && !parentBinding.isTransparent) {
+            resolvedBindings[keyId] = parentBinding;
+            break;
+          }
+        }
+      } else {
+        resolvedBindings[keyId] = binding;
+      }
+    }
+
+    return { ...layer, bindings: resolvedBindings };
+  }, [initialLayout, currentLayerIndex]);
+
+  const currentLayer = resolvedLayer;
+  const codeToKey = codeToKeyMap;
 
   // Shared key-event logic (used by both native and browser event sources)
   const applyKeyDown = useCallback(
@@ -153,7 +144,8 @@ export function useKeyboardState(initialLayout: Layout) {
       const action = binding.holdAction;
       if (action?.type === 'layer' && typeof action.layer === 'number') {
         const targetLayer = action.layer;
-        if (binding.subLabel?.startsWith('MO')) {
+        // MO(layer) keys push the layer while held
+        if (binding.label?.startsWith('MO(')) {
           setActiveLayerStack((prev) => {
             const next = new Map(prev);
             next.set(keyId, targetLayer);
