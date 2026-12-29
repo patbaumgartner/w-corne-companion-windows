@@ -62,7 +62,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tauri-app
-          path: src-tauri/target/*/release/*.exe
+          path: |
+            src-tauri/target/*/release/*.exe
+            src-tauri/target/*/release/bundle/**/*.msi
           retention-days: 7
       
       # Only create snapshot on push to main (not PRs)
@@ -72,7 +74,9 @@ jobs:
         with:
           tag_name: snapshots
           name: Snapshot - ${{ github.sha }}
-          files: src-tauri/target/*/release/*.exe
+          files: |
+            src-tauri/target/*/release/*.exe
+            src-tauri/target/*/release/bundle/**/*.msi
           draft: false
           prerelease: true
           overwrite: true
@@ -86,7 +90,9 @@ jobs:
         with:
           tag_name: ${{ github.event.release.tag_name }}
           name: Release ${{ github.event.release.tag_name }}
-          files: src-tauri/target/*/release/*.exe
+          files: |
+            src-tauri/target/*/release/*.exe
+            src-tauri/target/*/release/bundle/**/*.msi
           draft: false
           prerelease: false
         env:
