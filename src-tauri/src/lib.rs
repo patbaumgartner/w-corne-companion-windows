@@ -203,9 +203,11 @@ fn set_opacity(_window: tauri::WebviewWindow, _opacity: f64) -> Result<(), Strin
 
 /// Toggle click-through so the overlay ignores mouse input.
 /// Uses WS_EX_TRANSPARENT directly on Windows for proper mouse passthrough.
+/// NOTE: not `pub` — `#[tauri::command] pub fn` at the crate root collides
+/// with the generated `__cmd__` macro re-export (E0255).
 #[cfg(windows)]
 #[tauri::command]
-pub fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetWindowLongW, SetWindowLongW, GWL_EXSTYLE, WS_EX_TRANSPARENT,
     };
@@ -221,4 +223,10 @@ pub fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<
         SetWindowLongW(hwnd, GWL_EXSTYLE, new_style);
     };
     Ok(())
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+fn set_click_through(_window: tauri::WebviewWindow, _enabled: bool) -> Result<(), String> {
+    Err("Click-through control is only available on Windows".to_string())
 }

@@ -7,7 +7,9 @@ edition = "2024"
 
 [lib]
 name = "corne_companion_lib"
-crate-type = ["lib", "cdylib", "staticlib"]
+# Desktop app only: plain lib (cdylib/staticlib are for mobile targets and
+# overflow mingw's 64k export ordinal limit when linked locally).
+crate-type = ["lib"]
 
 # Build optimizations
 [profile.release]
