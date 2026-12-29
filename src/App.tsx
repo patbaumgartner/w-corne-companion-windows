@@ -72,7 +72,12 @@ function App() {
     });
   }, [config]);
 
-  // Detect the OS keyboard layout on mount
+  // Apply click-through on first mount (default config is clickThrough: true)
+  useEffect(() => {
+    void invoke('set_click_through', { enabled: config.clickThrough }).catch(() => {
+      // running outside Tauri — ignore
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     void invoke<string>('get_os_keyboard_layout')
       .then((name) => setOsLayoutName(name ?? 'unknown'))
