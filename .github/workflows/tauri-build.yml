@@ -18,55 +18,55 @@ on:
 
 permissions:
   contents: write
-  id-token: write
 
 jobs:
   build:
     name: Build Tauri App
     runs-on: windows-latest
-    
+
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'npm'
-      
+
+      # Default windows-latest host is x86_64-pc-windows-msvc — Tauri's
+      # standard target. The old GNU-target setup failed: the runner has no
+      # mingw-w64, so tauri-winres emitted an MSVC resource.lib that GNU ld
+      # could not read ("file format not recognized").
       - name: Setup Rust
         uses: actions-rs/toolchain@v1
         with:
           toolchain: stable
-          target: x86_64-pc-windows-gnu
-      
+
       - name: Install npm dependencies
         run: npm ci
-      
+
       - name: Build frontend
         run: npm run build
-      
+
       - name: Build Tauri app
-        uses: tauri-apps/tauri-action@action-v2
+        uses: tauri-apps/tauri-action@v0
         env:
-          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER: echo ""
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          distDir: ./dist
-          devPath: http://localhost:5173
-          skipNpmInstall: true
-          target: x86_64-pc-windows-gnu
-      
+          projectPath: .
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: tauri-app
           path: |
-            src-tauri/target/*/release/*.exe
-            src-tauri/target/*/release/bundle/**/*.msi
+            src-tauri/target/release/*.exe
+            src-tauri/target/release/bundle/**/*.msi
+            src-tauri/target/release/bundle/**/*.exe
           retention-days: 7
-      
+
       # Only create snapshot on push to main (not PRs)
       - name: Create Preview/Snapshot Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -75,14 +75,15 @@ jobs:
           tag_name: snapshots
           name: Snapshot - ${{ github.sha }}
           files: |
-            src-tauri/target/*/release/*.exe
-            src-tauri/target/*/release/bundle/**/*.msi
+            src-tauri/target/release/*.exe
+            src-tauri/target/release/bundle/**/*.msi
+            src-tauri/target/release/bundle/**/*.exe
           draft: false
           prerelease: true
           overwrite: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      
+
       # Only create release on published release events
       - name: Create Release
         if: github.event_name == 'release'
@@ -91,8 +92,9 @@ jobs:
           tag_name: ${{ github.event.release.tag_name }}
           name: Release ${{ github.event.release.tag_name }}
           files: |
-            src-tauri/target/*/release/*.exe
-            src-tauri/target/*/release/bundle/**/*.msi
+            src-tauri/target/release/*.exe
+            src-tauri/target/release/bundle/**/*.msi
+            src-tauri/target/release/bundle/**/*.exe
           draft: false
           prerelease: false
         env:
